@@ -1,7 +1,26 @@
 import ConfettiAnimation from './confetti.js';
+import { loadConfig, watchConfig } from '@js/config/config.js';
+import { registerGameConfig } from '@js/config/normalize.js';
+import { DEFAULT_CONFIG } from '@js/config/game.defaults.js';
+import { soundUrl } from '@js/config/assets.js';
+import { renderLanding } from './render.js';
+import { GAME_FIELDS } from './devmenu.fields.js';
+
+// Wire the game's own normalizeConfig() hook in before loadConfig() runs.
+registerGameConfig();
 
 class SlotMachine {
-	constructor() {
+	// settings — нормалізований рантайм-конфіг (public/config.json).
+	// Назва не `config`, бо this.config у класі — конфіг поточного брейкпоінта.
+	constructor(settings) {
+		this.settings = settings;
+		const game = settings.game;
+
+		// Відстежуються, щоб перемонтування при зміні конфігу скасувало
+		// незавершені таймери та зняло обробники.
+		this.timers = new Set();
+		this.listeners = [];
+
 		// DOM елементи
 		this.drumSpinner = document.querySelector('.drum__spinner');
 		this.popup = document.querySelector('.popup');
@@ -27,15 +46,15 @@ class SlotMachine {
 		// Стан гри
 		this.spinCount = 0;
 		this.isSpinning = false;
-		this.isSoundEnabled = true;
+		this.isSoundEnabled = settings.sound.enabled;
 
 		// Тип анімації виграшу: 'line' (виграшна лінія) або 'border' (анімована обводка)
-		this.winAnimationType = 'border';
+		this.winAnimationType = game.winAnimation;
 
-		// Фінансові значення
-		this.balance = 1000.00;
-		this.betValues = this.getBetValuesFromButtons();
-		this.currentBetIndex = 0;
+		// Фінансові значення (кнопки ставок рендерить render.js з game.bets)
+		this.balance = game.balance;
+		this.betValues = game.bets;
+		this.currentBetIndex = game.betIndex;
 		this.bet = this.betValues[this.currentBetIndex];
 
 		// Брейкпоінти: desktop (>767.98px) та mobile (<=767.98px)
@@ -62,8 +81,8 @@ class SlotMachine {
 
 		// Звуки
 		this.sounds = {
-			spin: new Audio('@sound/spin.mp3'),
-			win: new Audio('@sound/win.mp3')
+			spin: this.createSound('spin'),
+			win: this.createSound('win')
 		};
 
 		// Іконки (8 типів)
@@ -85,88 +104,49 @@ class SlotMachine {
 			20: this.generateRandomLines(4)
 		};
 
-		// Предустановлені результати спінів
+		// Предустановлені результати спінів (game.spins у config.json)
 		// Desktop: 5 колонок по 3 іконки
 		// Mobile: 3 колонки по 3 іконки
 		// winLine: масив рядків (0-2 для desktop, 0-2 для mobile) де знаходяться виграшні іконки
-		this.predefinedResults = {
-			desktop: [
-				{
-					type: 'loss',
-					winAmount: 0,
-					winLine: null,
-					result: [
-						[2, 4, 1],
-						[3, 5, 2],
-						[1, 7, 4],
-						[6, 2, 5],
-						[4, 1, 3]
-					]
-				},
-				{
-					type: 'smallwin',
-					winAmount: 50,
-					// Виграшна лінія: середній рядок (горизонтальна лінія посередині)
-					winLine: [1, 2, 1, null, null],
-					result: [
-						[1, 3, 4],
-						[7, 4, 3],
-						[4, 3, 1],
-						[2, 5, 4],
-						[5, 6, 7]
-					]
-				},
-				{
-					type: 'bigwin',
-					winAmount: 150,
-					// Виграшна лінія: діагональ вниз
-					winLine: [0, 0, 1, 2, 2],
-					result: [
-						[8, 4, 7],
-						[8, 6, 2],
-						[3, 8, 1],
-						[1, 4, 8],
-						[5, 3, 8]
-					]
-				}
-			],
-			mobile: [
-				{
-					type: 'loss',
-					winAmount: 0,
-					winLine: null,
-					result: [
-						[4, 1, 7],
-						[5, 2, 8],
-						[7, 4, 3]
-					]
-				},
-				{
-					type: 'smallwin',
-					winAmount: 50,
-					// Виграшна лінія: середній рядок
-					winLine: [1, 1, 1],
-					result: [
-						[2, 3, 5],
-						[7, 3, 2],
-						[4, 3, 8]
-					]
-				},
-				{
-					type: 'bigwin',
-					winAmount: 150,
-					// Виграшна лінія: середній рядок
-					winLine: [2, 1, 1],
-					result: [
-						[8, 5, 7],
-						[3, 8, 6],
-						[6, 8, 4]
-					]
-				}
-			]
-		};
+		this.predefinedResults = game.spins;
 
 		this.init();
+	}
+
+	createSound(key) {
+		const audio = new Audio(soundUrl(this.settings.assets.sounds[key], DEFAULT_CONFIG.assets.sounds[key]));
+		audio.volume = this.settings.sound.volume;
+		return audio;
+	}
+
+	delay(callback, time) {
+		const id = setTimeout(() => {
+			this.timers.delete(id);
+			callback();
+		}, time);
+		this.timers.add(id);
+		return id;
+	}
+
+	on(target, event, handler) {
+		target.addEventListener(event, handler);
+		this.listeners.push([target, event, handler]);
+	}
+
+	// Знімає обробники, таймери та звуки — перед перемонтуванням з новим конфігом
+	destroy() {
+		this.timers.forEach(id => clearTimeout(id));
+		this.timers.clear();
+		if (this.paylinesTimeout) clearTimeout(this.paylinesTimeout);
+		this.listeners.forEach(([target, event, handler]) => target.removeEventListener(event, handler));
+		this.listeners = [];
+		this.stopAllSounds();
+		this.confettiAnimation?.destroy();
+		this.confettiAnimation = null;
+		this.popup?.classList.remove('show');
+		this.buttonsWrap?.classList.remove('hidden');
+		this.drumSpinner?.classList.remove('bigwin-animation', 'smallwin-animation');
+		this.disableSpinButtons();
 	}
 
 	getCurrentBreakpoint() {
@@ -192,32 +172,32 @@ class SlotMachine {
 		this.createReels();
 
 		// Обробники кнопок спіну
-		this.spinButton.addEventListener('click', (e) => {
+		this.on(this.spinButton, 'click', (e) => {
 			e.preventDefault();
 			this.handleSpin();
 		});
 
-		this.autoButton.addEventListener('click', (e) => {
+		this.on(this.autoButton, 'click', (e) => {
 			e.preventDefault();
 			this.handleSpin();
 		});
 
 		// Обробник кнопки звуку
-		this.soundButton.addEventListener('click', (e) => {
+		this.on(this.soundButton, 'click', (e) => {
 			e.preventDefault();
 			this.toggleSound();
 		});
 
 		// Обробники стрілок для зміни ставки
 		if (this.increaseButton) {
-			this.increaseButton.addEventListener('click', (e) => {
+			this.on(this.increaseButton, 'click', (e) => {
 				e.preventDefault();
 				this.decreaseBet();
 			});
 		}
 
 		if (this.reduceButton) {
-			this.reduceButton.addEventListener('click', (e) => {
+			this.on(this.reduceButton, 'click', (e) => {
 				e.preventDefault();
 				this.increaseBet();
 			});
@@ -225,22 +205,27 @@ class SlotMachine {
 
 		// Обробники кнопок ставок
 		this.betButtons.forEach((button, index) => {
-			button.addEventListener('click', () => {
+			this.on(button, 'click', () => {
 				this.selectBet(index);
 			});
 		});
 
 		// Оновлення при зміні розміру вікна
-		window.addEventListener('resize', () => {
+		this.on(window, 'resize', () => {
 			this.handleResize();
 		});
 
 		// Обробники кнопок Lines
 		this.linesItems.forEach((item) => {
-			item.addEventListener('click', () => {
+			this.on(item, 'click', () => {
 				this.handleLinesClick(item);
 			});
 		});
+
+		// Стан звуку та вибрана ставка з конфігу
+		this.soundButton.classList.toggle('sound-off', !this.isSoundEnabled);
+		this.updateBetButtonsUI();
+		this.enableSpinButtons();
 
 		// Оновлюємо UI
 		this.updateUI();
@@ -380,15 +365,16 @@ class SlotMachine {
 	// Анімація обертання всіх колонок
 	async spin(result) {
 		const columns = this.drumSpinner.querySelectorAll('.drum__column');
-		const duration = 3000;
+		const duration = this.settings.game.spinDuration;
+		const reelDelay = this.settings.game.reelDelay;
 
 		// Запускаємо анімацію кожної колонки з затримкою
 		const spinPromises = Array.from(columns).map((column, colIndex) => {
 			return new Promise((resolve) => {
-				setTimeout(() => {
+				this.delay(() => {
 					this.spinColumn(column, result.result[colIndex], duration, colIndex);
-					setTimeout(resolve, duration + (colIndex * 100));
-				}, colIndex * 100);
+					this.delay(resolve, duration + (colIndex * reelDelay));
+				}, colIndex * reelDelay);
 			});
 		});
 
@@ -427,7 +413,7 @@ class SlotMachine {
 		strip.style.transform = `translateY(-${finalOffset}px)`;
 
 		// Видаляємо blur ефект перед зупинкою (за 500ms до кінця)
-		setTimeout(() => {
+		this.delay(() => {
 			strip.classList.remove('active');
 		}, duration - 250);
 	}
@@ -481,11 +467,11 @@ class SlotMachine {
 				this.drawWinAnimation(result.winLine);
 			}
 
-			setTimeout(() => {
+			this.delay(() => {
 				this.drumSpinner.classList.remove('bigwin-animation');
 				this.removeWinAnimation();
 				this.enableSpinButtons();
-			}, 2000);
+			}, this.settings.game.bigWinTime);
 
 		} else if (result.type === 'smallwin') {
 			this.playSound('win');
@@ -496,11 +482,11 @@ class SlotMachine {
 				this.drawWinAnimation(result.winLine);
 			}
 
-			setTimeout(() => {
+			this.delay(() => {
 				this.drumSpinner.classList.remove('smallwin-animation');
 				this.removeWinAnimation();
 				this.enableSpinButtons();
-			}, 1500);
+			}, this.settings.game.smallWinTime);
 
 		} else {
 			// Програш - одразу розблоковуємо кнопки
@@ -896,14 +882,14 @@ class SlotMachine {
 	showCTA() {
 		this.buttonsWrap.classList.add('hidden');
 
-		setTimeout(() => {
+		this.delay(() => {
 			this.popup.classList.add('show');
 
 			// Запускаємо анімацію конфеті
 			if (!this.confettiAnimation) {
 				this.confettiAnimation = new ConfettiAnimation(this.popup);
 			}
-		}, 1500);
+		}, this.settings.game.popupDelay);
 	}
 
 	// Перемикання звуку
@@ -953,18 +939,6 @@ class SlotMachine {
 
 		this.spinButton.classList.remove('disabled');
 		this.autoButton.classList.remove('disabled');
-	}
-
-	// Отримує значення ставок з кнопок
-	getBetValuesFromButtons() {
-		const values = [];
-		this.betButtons.forEach((button) => {
-			const value = parseInt(button.textContent, 10);
-			if (!isNaN(value)) {
-				values.push(value);
-			}
-		});
-		return values.length > 0 ? values : [1, 5, 10, 20, 30];
 	}
 
 	// Вибір ставки по індексу
@@ -1155,7 +1129,39 @@ class SlotMachine {
 	}
 }
 
+let slotMachine = null;
+
+// Рендерить лендінг для конфігу. Викликається один раз на старті і знову на
+// кожну зміну конфігу — правка застосовується без білду й перезавантаження.
+function mount(config) {
+	slotMachine?.destroy();
+	renderLanding(config);
+	slotMachine = new SlotMachine(config);
+	return slotMachine;
+}
+
+let devMenu = null;
+
 // Ініціалізація при завантаженні сторінки
-document.addEventListener('DOMContentLoaded', () => {
-	new SlotMachine();
+document.addEventListener('DOMContentLoaded', async () => {
+	const config = await loadConfig();
+	mount(config);
+
+	// Редагування public/config.json перемальовує лендінг на місці.
+	watchConfig(config, next => {
+		mount(next);
+		devMenu?.sync(next);
+	});
+
+	// Панель конфігу — є і в production-білді (керується config.dev.menu).
+	// У dev пише в public/config.json, у production — у localStorage браузера
+	// (див. docs/config.md, "The config menu"). Для dev-only варіанту:
+	// `import.meta.env.DEV && config.dev.menu`.
+	if (config.dev.menu) {
+		const { initDevMenu, CORE_FIELDS } = await import('@js/config/devmenu.js');
+		devMenu = await initDevMenu(config, next => mount(next), {
+			fields: [...GAME_FIELDS, ...CORE_FIELDS],
+			title: 'НАЛАШТУВАННЯ'
+		});
+	}
 });
