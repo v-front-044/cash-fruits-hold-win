@@ -1,0 +1,250 @@
+{
+	"$comment": "Runtime config for this landing. This file is served as-is from the public folder and is fetched by the page on every load, so editing it changes the landing WITHOUT a rebuild. Reload the page (or let the dev watcher pick it up) and the landing re-renders.",
+	"version": 1,
+	"game": {
+		"$comment": "balance/bets/betIndex: starting balance, one bet button per entry, initially selected bet. jackpots: values shown in the MEGA/MINI plates. winAnimation: 'border' or 'line'. Times are in ms. spins: played in order, then the popup opens — type 'smallwin' | 'bigwin' | 'loss'; winLine = winning row (0-2) per reel, null = none; result = 3 icons (1-8, top to bottom) per reel. desktop (wider than 767.98px) has 5 reels, mobile 3.",
+		"balance": 1000,
+		"bets": [
+			1,
+			5,
+			10,
+			20,
+			30
+		],
+		"betIndex": 0,
+		"jackpots": {
+			"mega": 1000,
+			"mini": 100
+		},
+		"winAnimation": "border",
+		"spinDuration": 3000,
+		"reelDelay": 100,
+		"smallWinTime": 1500,
+		"bigWinTime": 2000,
+		"popupDelay": 1500,
+		"spins": {
+			"desktop": [
+				{
+					"type": "loss",
+					"winAmount": 0,
+					"winLine": null,
+					"result": [
+						[
+							2,
+							4,
+							1
+						],
+						[
+							3,
+							5,
+							2
+						],
+						[
+							1,
+							7,
+							4
+						],
+						[
+							6,
+							2,
+							5
+						],
+						[
+							4,
+							1,
+							3
+						]
+					]
+				},
+				{
+					"type": "smallwin",
+					"winAmount": 50,
+					"winLine": [
+						1,
+						2,
+						1,
+						null,
+						null
+					],
+					"result": [
+						[
+							1,
+							3,
+							4
+						],
+						[
+							7,
+							4,
+							3
+						],
+						[
+							4,
+							3,
+							1
+						],
+						[
+							2,
+							5,
+							4
+						],
+						[
+							5,
+							6,
+							7
+						]
+					]
+				},
+				{
+					"type": "bigwin",
+					"winAmount": 150,
+					"winLine": [
+						0,
+						0,
+						1,
+						2,
+						2
+					],
+					"result": [
+						[
+							8,
+							4,
+							7
+						],
+						[
+							8,
+							6,
+							2
+						],
+						[
+							3,
+							8,
+							1
+						],
+						[
+							1,
+							4,
+							8
+						],
+						[
+							5,
+							3,
+							8
+						]
+					]
+				}
+			],
+			"mobile": [
+				{
+					"type": "loss",
+					"winAmount": 0,
+					"winLine": null,
+					"result": [
+						[
+							4,
+							1,
+							7
+						],
+						[
+							5,
+							2,
+							8
+						],
+						[
+							7,
+							4,
+							3
+						]
+					]
+				},
+				{
+					"type": "smallwin",
+					"winAmount": 50,
+					"winLine": [
+						1,
+						1,
+						1
+					],
+					"result": [
+						[
+							2,
+							3,
+							5
+						],
+						[
+							7,
+							3,
+							2
+						],
+						[
+							4,
+							3,
+							8
+						]
+					]
+				},
+				{
+					"type": "bigwin",
+					"winAmount": 150,
+					"winLine": [
+						2,
+						1,
+						1
+					],
+					"result": [
+						[
+							8,
+							5,
+							7
+						],
+						[
+							3,
+							8,
+							6
+						],
+						[
+							6,
+							8,
+							4
+						]
+					]
+				}
+			]
+		}
+	},
+	"cta": {
+		"url": "#",
+		"target": "_self"
+	},
+	"texts": {
+		"actionButton": "START",
+		"popupTitle": "Congratulations!",
+		"popupText": "Ready to continue playing?",
+		"ctaButton": "Download Now",
+		"balanceLabel": "FREEPLAY",
+		"status": "FREEPLAY",
+		"betLabel": "BET",
+		"jackpots": {
+			"mega": "MEGA",
+			"mini": "MINI"
+		}
+	},
+	"sound": {
+		"enabled": true,
+		"volume": 1
+	},
+	"assets": {
+		"$comment": "Values are either a built-in key (a filename under src/assets/img or src/assets/sound, no extension) or a URL. A URL starting with / , ./ , http:// or https:// is used verbatim, so you can drop custom art into the public folder and point at it here. background replaces only the image of the page background. Reel icons (src/assets/img/icon/icon-1..8.webp) are not configurable here.",
+		"logo": "logo",
+		"background": "bg",
+		"sounds": {
+			"spin": "spin",
+			"win": "win"
+		}
+	},
+	"dev": {
+		"$comment": "watch polls this file and re-renders the landing in place when it changes. menu enables the config editor panel — it ships in the production build too, where it saves edits to the browser's localStorage only (use 'Download' to export a config.json to deploy).",
+		"watch": true,
+		"watchInterval": 1500,
+		"menu": true
+	}
+}
